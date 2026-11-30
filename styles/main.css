@@ -835,6 +835,21 @@ table { border-collapse: collapse; }
 
 .workshop__method .prose p + p { margin-top: 0.9em; }
 
+.workshop__hint {
+  margin: 0; padding: 12px 16px; font-size: 14px; color: var(--text-muted);
+  background: var(--accent-soft); border-radius: var(--radius-sm); max-width: var(--reading-width);
+}
+
+/* Your-turn verdicts. Colour carries the result, the word carries it for
+   anyone who cannot tell the colours apart. */
+.chart__verdict { min-height: 1.2em; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.chart__cell.is-right { border-color: var(--good); background: var(--good-soft); }
+.chart__cell.is-right .chart__verdict { color: var(--good); }
+.chart__cell.is-close { border-color: var(--warm); background: var(--warm-soft); }
+.chart__cell.is-close .chart__verdict { color: var(--warm); }
+.chart__cell.is-missed { border-color: var(--bad); background: var(--bad-soft); }
+.chart__cell.is-missed .chart__verdict { color: var(--bad); }
+
 @media (prefers-reduced-motion: reduce) {
   .chart__cell { transition: none; }
 }

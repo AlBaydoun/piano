@@ -413,6 +413,14 @@ export class ClickTrack {
     return this;
   }
 
+  /**
+   * One click at an exact time on the audio clock, for views that run their
+   * own loop and only need a count-in.
+   */
+  click(time, { accented = false, countIn = false } = {}) {
+    if (this.engine.ctx) this._click(time, { accented, countIn });
+  }
+
   /** A short click for the player's own tap, so they hear themselves in time. */
   tap(when = null) {
     const ctx = this.engine.ctx;

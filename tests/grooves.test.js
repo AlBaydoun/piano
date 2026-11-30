@@ -201,3 +201,39 @@ test('an unknown progression or groove falls back instead of throwing', () => {
   assert.equal(getProgression('nope').id, PROGRESSIONS[0].id);
   assert.equal(getStyle('nope').id, STYLES[0].id);
 });
+
+// -- scoring ------------------------------------------------------------------
+
+import { scoreChord } from '../src/data/grooves.js';
+
+const C_MAJOR = [60, 64, 67];
+
+test('the right notes in any octave and any inversion are right', () => {
+  assert.equal(scoreChord(C_MAJOR, [60, 64, 67]).verdict, 'right');
+  assert.equal(scoreChord(C_MAJOR, [64, 67, 72]).verdict, 'right', 'first inversion');
+  assert.equal(scoreChord(C_MAJOR, [48, 76, 79]).verdict, 'right', 'spread across octaves');
+  assert.equal(scoreChord(C_MAJOR, [60, 64, 67, 72]).verdict, 'right', 'a doubled root is still the chord');
+});
+
+test('a chord broken into single notes counts the same as a block', () => {
+  // This is the microphone case: one note at a time.
+  assert.equal(scoreChord(C_MAJOR, [60]).verdict, 'missed');
+  assert.equal(scoreChord(C_MAJOR, [60, 64]).verdict, 'close');
+  assert.equal(scoreChord(C_MAJOR, [60, 64, 67]).verdict, 'right');
+  assert.equal(scoreChord(C_MAJOR, [67, 64, 60, 64]).verdict, 'right', 'order and repeats do not matter');
+});
+
+test('one slip is close, more is missed', () => {
+  assert.deepEqual(scoreChord(C_MAJOR, [60, 64, 67, 69]), { verdict: 'close', missing: [], extra: [9] });
+  assert.deepEqual(scoreChord(C_MAJOR, [60, 64]), { verdict: 'close', missing: [7], extra: [] });
+  assert.equal(scoreChord(C_MAJOR, [60, 63, 67]).verdict, 'missed', 'C minor is not C major');
+  assert.equal(scoreChord(C_MAJOR, [62, 65, 69]).verdict, 'missed');
+  assert.equal(scoreChord(C_MAJOR, []).verdict, 'missed', 'playing nothing is not close');
+});
+
+test('sevenths need all four notes', () => {
+  const G7 = [55, 59, 62, 65];
+  assert.equal(scoreChord(G7, [55, 59, 62, 65]).verdict, 'right');
+  assert.equal(scoreChord(G7, [55, 59, 62]).verdict, 'close', 'a plain G triad is one note short of G7');
+  assert.equal(scoreChord(G7, [55, 59]).verdict, 'missed');
+});

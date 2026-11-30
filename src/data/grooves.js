@@ -452,3 +452,36 @@ const CHORD_STEPS = {
   dominant9: [0, 4, 7, 10, 14],
   minor9: [0, 3, 7, 10, 14],
 };
+
+// -- scoring the player's chords -----------------------------------------------
+
+/**
+ * Judge what the player played against the chord that was asked for.
+ *
+ * Judged by pitch class — which notes, not which octave or inversion —
+ * because any voicing of the right chord is the right chord. And judged over
+ * the whole span of the chord rather than at one instant, so it is the same
+ * whether the notes were struck together or broken one at a time. That second
+ * point matters more than it looks: the microphone hears one note at a time,
+ * so for anyone playing an acoustic piano, broken is the only way.
+ *
+ * @param {number[]} target  the chord's notes, any octave
+ * @param {number[]} played  every note the player struck during it
+ * @returns {{verdict: 'right'|'close'|'missed', missing: number[], extra: number[]}}
+ *   `missing` and `extra` are pitch classes, 0 = C
+ */
+export function scoreChord(target, played) {
+  const wanted = new Set(target.map((midi) => ((midi % 12) + 12) % 12));
+  const got = new Set(played.map((midi) => ((midi % 12) + 12) % 12));
+  const missing = [...wanted].filter((pc) => !got.has(pc)).sort((a, b) => a - b);
+  const extra = [...got].filter((pc) => !wanted.has(pc)).sort((a, b) => a - b);
+
+  let verdict;
+  if (!missing.length && !extra.length) verdict = 'right';
+  // One slip either way is near enough to be worth saying so: all the right
+  // notes plus a stray one, or every note but one and nothing wrong.
+  else if ((!missing.length && extra.length === 1) || (missing.length === 1 && !extra.length && got.size > 0)) verdict = 'close';
+  else verdict = 'missed';
+
+  return { verdict, missing, extra };
+}

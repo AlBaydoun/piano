@@ -5,11 +5,14 @@
  * while showing you exactly which keys each hand is on and why. Change the
  * groove without changing the chords and you hear the same four chords turn
  * from a ballad into a Latin track — which is the lesson.
+ *
+ * Then it is your turn: the app keeps the bass going and you play the chords,
+ * each one lit on the keyboard as it comes round and judged as it ends.
  */
 
 import { h, select, segmented, richText } from '../ui.js';
 import { i18n, t } from '../i18n.js';
-import { PROGRESSIONS, STYLES, getProgression, getStyle, renderGroove } from '../data/grooves.js';
+import { PROGRESSIONS, STYLES, getProgression, getStyle, renderGroove, scoreChord } from '../data/grooves.js';
 import { KEY_SIGNATURES, keySignatureFor, nameToMidi } from '../theory.js';
 
 const KEYS = Object.keys(KEY_SIGNATURES);
@@ -19,6 +22,7 @@ export function render(app) {
   let styleId = 'ballad';
   let keyName = 'C';
   let hands = 'both';
+  let mode = 'listen'; // or 'play': the app plays the bass, you play the chords
   let groove = null;
   let run = null;
 
@@ -26,6 +30,20 @@ export function render(app) {
   const recipe = h('div.recipe');
   const status = h('p.workshop__status', { role: 'status', 'aria-live': 'polite' });
   const playButton = h('button.btn.btn--primary', { type: 'button', onclick: () => (run ? stop() : play()) }, t('workshop.play'));
+  const yourTurnHint = h('p.workshop__hint', { hidden: true }, t('workshop.yourTurnHint'));
+
+  // In your-turn mode the app only ever plays the left hand, so the choice of
+  // hands is put away rather than left there doing nothing.
+  const handsControl = segmented({
+    label: t('workshop.hands'),
+    value: hands,
+    options: [
+      { value: 'both', label: t('workshop.handsBoth') },
+      { value: 'left', label: t('workshop.handsLeft') },
+      { value: 'right', label: t('workshop.handsRight') },
+    ],
+    onChange: (value) => { hands = value; rebuild(); },
+  });
 
   const page = h('div.page', null,
     h('header.page__header', null,
@@ -33,6 +51,15 @@ export function render(app) {
       h('p.page__lede', null, t('workshop.lede'))),
 
     h('div.workshop__controls', null,
+      segmented({
+        label: t('workshop.mode'),
+        value: mode,
+        options: [
+          { value: 'listen', label: t('workshop.modeListen') },
+          { value: 'play', label: t('workshop.modeYourTurn') },
+        ],
+        onChange: (value) => { mode = value; rebuild(); },
+      }),
       select({
         label: t('workshop.progression'),
         value: progressionId,
@@ -51,19 +78,11 @@ export function render(app) {
         options: STYLES.map((entry) => ({ value: entry.id, label: t(`workshop.styles.${entry.id}.name`) })),
         onChange: (value) => { styleId = value; rebuild(); },
       }),
-      segmented({
-        label: t('workshop.hands'),
-        value: hands,
-        options: [
-          { value: 'both', label: t('workshop.handsBoth') },
-          { value: 'left', label: t('workshop.handsLeft') },
-          { value: 'right', label: t('workshop.handsRight') },
-        ],
-        onChange: (value) => { hands = value; rebuild(); },
-      }),
+      handsControl,
       playButton,
     ),
 
+    yourTurnHint,
     chart,
     status,
     recipe,
@@ -78,9 +97,18 @@ export function render(app) {
 
   function rebuild() {
     stop();
+    status.textContent = '';
     const progression = getProgression(progressionId);
     const style = getStyle(styleId);
-    groove = renderGroove({ progression, tonic: nameToMidi(`${keyName}4`), style, hands });
+    groove = renderGroove({
+      progression,
+      tonic: nameToMidi(`${keyName}4`),
+      style,
+      hands: mode === 'play' ? 'left' : hands,
+    });
+    handsControl.hidden = mode === 'play';
+    yourTurnHint.hidden = mode !== 'play';
+    playButton.textContent = t(mode === 'play' ? 'workshop.start' : 'workshop.play');
     drawChart(progression);
     drawRecipe(progression, style);
     app.keyboard.ensureVisible(groove.notes.map((note) => note.midi));
@@ -104,7 +132,8 @@ export function render(app) {
         h('span.chart__notes', null, chord.voicing.map((midi) => app.noteName(midi, how)).join(' ')),
         h('span.chart__bass', null, t('workshop.bassNote', {
           note: app.noteName(chord.bass, { ...how, octave: true }),
-        })));
+        })),
+        h('span.chart__verdict', { 'aria-live': 'polite' }));
     }));
   }
 
@@ -140,18 +169,38 @@ export function render(app) {
     stop();
     await app.engine.resume();
     const spb = secondsPerBeat();
+    const now = app.engine.ctx.currentTime;
+    // Your turn starts with a bar of clicks, so the first chord does not
+    // ambush you; listening just starts.
+    const countIn = mode === 'play' ? groove.beatsPerBar : 0;
     run = {
       spb,
-      start: app.engine.ctx.currentTime + 0.2,
+      countIn,
+      start: now + 0.2 + countIn * spb,
       loop: groove.totalBeats * spb,
       pass: 0,
       next: 0, // index of the next note in the current pass
       marked: new Set(),
       frame: 0,
       timer: 0,
+      // Your turn only: what the player struck, and how far the judging has got.
+      played: [],
+      judged: { pass: 0, index: 0 },
+      round: [],
+      currentIndex: -1,
     };
+    for (let beat = 0; beat < countIn; beat += 1) {
+      app.clickTrack.click(now + 0.2 + beat * spb, { accented: beat === 0, countIn: true });
+    }
+    if (mode === 'play') {
+      run.unsubscribe = app.onNote((event) => {
+        if (event.type !== 'on' || !run) return;
+        run.played.push({ midi: event.midi, beat: (event.time - run.start) / run.spb });
+      });
+      for (const cell of chart.children) setVerdict(cell, null);
+    }
     playButton.textContent = t('workshop.stop');
-    status.textContent = t('workshop.playing');
+    status.textContent = t(mode === 'play' ? 'workshop.yourTurnPlaying' : 'workshop.playing');
     run.timer = setInterval(schedule, SCHEDULE_EVERY);
     schedule();
     tick();
@@ -183,38 +232,105 @@ export function render(app) {
     run.next = 0;
   }
 
-  /** One frame: light up the chord we are in and the keys that are sounding. */
+  /**
+   * One frame: light up the chord we are in and the keys that matter — the
+   * ones sounding when you are listening, the ones to play on your turn —
+   * and judge any chord of yours that has just finished.
+   */
   function tick() {
     if (!run) return;
     const elapsed = app.engine.ctx.currentTime - run.start;
-    if (elapsed >= 0) {
+    if (elapsed < 0) {
+      // Counting in.
+      const remaining = Math.ceil(-elapsed / run.spb);
+      if (run.countIn) status.textContent = t('workshop.countIn', { n: Math.min(run.countIn, remaining) });
+    } else {
+      if (run.countIn && elapsed < run.spb) status.textContent = t('workshop.yourTurnPlaying');
       const beat = ((elapsed % run.loop) + run.loop) % run.loop / run.spb;
       const current = groove.chords.find((chord) => beat >= chord.beat && beat < chord.beat + chord.beats);
       for (const cell of chart.children) {
-        cell.classList.toggle('is-current', Number(cell.dataset.index) === current?.index);
+        const isCurrent = Number(cell.dataset.index) === current?.index;
+        // A chord's old verdict is cleared as it comes round again, so what
+        // is on screen while you play it is the instruction, not last time's mark.
+        if (mode === 'play' && isCurrent && run.currentIndex !== current.index) setVerdict(cell, null);
+        cell.classList.toggle('is-current', isCurrent);
       }
+      if (current) run.currentIndex = current.index;
 
-      const sounding = new Set();
-      for (const note of groove.notes) {
-        if (beat >= note.beat && beat < note.beat + note.duration) sounding.add(note.midi);
+      const lit = new Set();
+      if (mode === 'play') {
+        for (const midi of current?.voicing ?? []) lit.add(midi);
+      } else {
+        for (const note of groove.notes) {
+          if (beat >= note.beat && beat < note.beat + note.duration) lit.add(note.midi);
+        }
       }
-      for (const midi of run.marked) if (!sounding.has(midi)) app.keyboard.unmark(midi, 'target');
-      for (const midi of sounding) if (!run.marked.has(midi)) app.keyboard.mark(midi, 'target');
-      run.marked = sounding;
+      for (const midi of run.marked) if (!lit.has(midi)) app.keyboard.unmark(midi, 'target');
+      for (const midi of lit) if (!run.marked.has(midi)) app.keyboard.mark(midi, 'target');
+      run.marked = lit;
+
+      if (mode === 'play') judge(elapsed / run.spb);
     }
     run.frame = requestAnimationFrame(tick);
+  }
+
+  /**
+   * Judge every chord whose time is up. A chord's window opens a quarter of a
+   * beat before its downbeat and closes a quarter-beat before the next one:
+   * a chord struck fractionally early still counts for the bar it was meant
+   * for, rather than as a wrong note at the end of the bar before.
+   */
+  const EARLY = 0.25;
+
+  function judge(beatsSoFar) {
+    const total = groove.totalBeats;
+    for (;;) {
+      const { pass, index } = run.judged;
+      const chord = groove.chords[index];
+      const opens = pass * total + chord.beat - EARLY;
+      const closes = opens + chord.beats;
+      if (beatsSoFar < closes) return;
+
+      const played = run.played.filter((note) => note.beat >= opens && note.beat < closes).map((note) => note.midi);
+      const result = scoreChord(chord.voicing, played);
+      setVerdict(chart.children[index], result.verdict);
+      run.round.push(result.verdict);
+      run.played = run.played.filter((note) => note.beat >= closes);
+
+      if (index === groove.chords.length - 1) {
+        const right = run.round.filter((verdict) => verdict === 'right').length;
+        status.textContent = right === run.round.length
+          ? t('workshop.roundPerfect', { n: pass + 1 })
+          : t('workshop.round', { n: pass + 1, right, total: run.round.length });
+        run.round = [];
+        run.judged = { pass: pass + 1, index: 0 };
+      } else {
+        run.judged = { pass, index: index + 1 };
+      }
+    }
+  }
+
+  function setVerdict(cell, verdict) {
+    if (!cell) return;
+    cell.classList.remove('is-right', 'is-close', 'is-missed');
+    const label = cell.querySelector('.chart__verdict');
+    if (!verdict) { label.textContent = ''; return; }
+    cell.classList.add(`is-${verdict}`);
+    label.textContent = t(`workshop.verdicts.${verdict}`);
   }
 
   function stop() {
     if (!run) return;
     cancelAnimationFrame(run.frame);
     clearInterval(run.timer);
+    run.unsubscribe?.();
     run = null;
     app.engine.allNotesOff();
     app.keyboard.clearMarks('target');
     for (const cell of chart.children) cell.classList.remove('is-current');
-    playButton.textContent = t('workshop.play');
-    status.textContent = '';
+    playButton.textContent = t(mode === 'play' ? 'workshop.start' : 'workshop.play');
+    // The verdicts stay up after stopping: they are what you stopped to look at.
+    if (mode !== 'play') status.textContent = '';
   }
 
   app.setView(page, { title: t('workshop.title') });
