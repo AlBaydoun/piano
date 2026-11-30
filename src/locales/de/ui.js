@@ -104,6 +104,13 @@ export default {
     shortHours: '{n} h',
   },
 
+  install: {
+    button: 'Auf diesem Gerät installieren',
+    iosHint: 'Zum Installieren auf iPhone oder iPad: Teilen antippen, dann „Zum Home-Bildschirm“.',
+    done: 'Installiert. Open Piano startet jetzt vom Home-Bildschirm und funktioniert offline.',
+    offlineReady: 'Open Piano ist auf diesem Gerät gespeichert und funktioniert jetzt auch ohne Netz.',
+  },
+
   home: {
     eyebrow: 'Kostenlos, quelloffen, ohne Konto, funktioniert offline',
     title: 'Klavier lernen — direkt im Browser',

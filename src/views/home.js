@@ -27,6 +27,21 @@ export function render(app) {
     freeplay: t('home.features.freeplay.meta'),
   };
 
+  // Offered only when the browser has said the app can be installed, and kept
+  // in step if it changes its mind while the page is open.
+  const installButton = h('button.btn.btn--ghost.btn--large', {
+    type: 'button',
+    hidden: !app.canInstall,
+    onclick: () => app.install(),
+  }, t('install.button'));
+  const stopWatchingInstall = app.onInstallChange((can) => { installButton.hidden = !can; });
+
+  // Safari never offers an install prompt; it has to be done from the Share
+  // menu, which nobody finds unless told.
+  const onAppleTouch = /iP(hone|ad|od)/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const iosHint = onAppleTouch && !app.isInstalled ? h('p.hero__hint', null, t('install.iosHint')) : null;
+
   const page = h('div.page.page--home', null,
     h('section.hero', null,
       h('p.hero__eyebrow', null, t('home.eyebrow')),
@@ -35,7 +50,9 @@ export function render(app) {
       h('div.hero__actions', null,
         h('a.btn.btn--primary.btn--large', { href: `#/lesson/${nextLesson.id}` },
           started ? t('home.continueCourse') : t('home.startCourse')),
-        h('a.btn.btn--ghost.btn--large', { href: '#/freeplay' }, t('home.justPlay'))),
+        h('a.btn.btn--ghost.btn--large', { href: '#/freeplay' }, t('home.justPlay')),
+        installButton),
+      iosHint,
       h('p.hero__hint', null, templateNodes('home.hint', {
         keys: h('span.keys', { dir: 'ltr' }, h('kbd', null, 'A'), '–', h('kbd', null, 'L')),
         space: h('kbd', null, 'Space'),
@@ -74,4 +91,6 @@ export function render(app) {
   );
 
   app.setView(page, { title: t('app.tagline') });
+
+  return () => stopWatchingInstall();
 }

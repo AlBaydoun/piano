@@ -52,6 +52,72 @@ class App {
     /** @type {Set<number>} notes currently sounding, whatever the source */
     this.sounding = new Set();
     this.transpose = 0;
+    /** The browser's deferred install prompt, once it has offered one. */
+    this.installEvent = null;
+    /** @type {Set<Function>} views that show an install button */
+    this.installListeners = new Set();
+    this._watchInstall();
+  }
+
+  // -- installing ----------------------------------------------------------
+
+  /**
+   * Browsers that can install the app fire `beforeinstallprompt` once they
+   * decide it qualifies. Hold on to it so a button can offer the install at a
+   * moment of the reader's choosing, instead of the browser's mini-infobar.
+   */
+  _watchInstall() {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      this.installEvent = event;
+      this._installChanged();
+    });
+    window.addEventListener('appinstalled', () => {
+      this.installEvent = null;
+      this._installChanged();
+      toast(t('install.done'), { tone: 'good', duration: 5000 });
+    });
+  }
+
+  get canInstall() {
+    return Boolean(this.installEvent);
+  }
+
+  /** True when running as an installed app rather than in a browser tab. */
+  get isInstalled() {
+    return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+
+  async install() {
+    const event = this.installEvent;
+    if (!event) return false;
+    this.installEvent = null;
+    this._installChanged();
+    await event.prompt();
+    const { outcome } = await event.userChoice;
+    return outcome === 'accepted';
+  }
+
+  onInstallChange(listener) {
+    this.installListeners.add(listener);
+    return () => this.installListeners.delete(listener);
+  }
+
+  _installChanged() {
+    for (const listener of [...this.installListeners]) listener(this.canInstall);
+  }
+
+  /**
+   * Called once the service worker has registered. The first time, say so:
+   * "works offline" is the kind of claim people want to see confirmed rather
+   * than take on trust.
+   */
+  async offlineReady() {
+    if (settings.get('offlineNoticeShown')) return;
+    await navigator.serviceWorker.ready;
+    settings.set('offlineNoticeShown', true);
+    toast(t('install.offlineReady'), { tone: 'good', duration: 5000 });
   }
 
   // -- convenience ---------------------------------------------------------

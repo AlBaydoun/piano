@@ -31,6 +31,15 @@ try {
   fail('Something went wrong while starting up. Reloading usually fixes it.', String(error?.stack ?? error));
 }
 
+// Offline support, only where the page was published with a manifest: the
+// single-file build has none, and has no service worker to register either.
+if ('serviceWorker' in navigator && document.querySelector('link[rel="manifest"]')) {
+  navigator.serviceWorker.register('./sw.js')
+    .then(() => app.offlineReady())
+    // A warning rather than an error: the app works perfectly well without it.
+    .catch((error) => console.warn('Offline support is unavailable here', error));
+}
+
 window.addEventListener('unhandledrejection', (event) => {
   console.error('Unhandled promise rejection', event.reason);
 });

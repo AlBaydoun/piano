@@ -111,6 +111,13 @@ export default {
     shortHours: '{n}h',
   },
 
+  install: {
+    button: 'Install on this device',
+    iosHint: 'To install on an iPhone or iPad, tap Share, then Add to Home Screen.',
+    done: 'Installed. Open Piano now opens from your home screen and works offline.',
+    offlineReady: 'Open Piano is saved on this device and now works with the network off.',
+  },
+
   home: {
     eyebrow: 'Free, open source, no account, works offline',
     title: 'Learn the piano in your browser',
