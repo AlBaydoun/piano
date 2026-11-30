@@ -14,7 +14,7 @@
  */
 
 import { build } from 'esbuild';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -93,6 +93,7 @@ if (nonAscii) {
   throw new Error(`${nonAscii.length} non-ASCII character(s) survived bundling: ${[...new Set(nonAscii)].join(' ')}`);
 }
 
+await mkdir(dirname(outFile), { recursive: true });
 await writeFile(outFile, page, 'utf8');
 
 const kb = (Buffer.byteLength(page, 'utf8') / 1024).toFixed(0);

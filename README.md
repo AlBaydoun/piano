@@ -6,12 +6,24 @@
 
 A free piano learning platform that runs entirely in the browser, in **English,
 Russian, German and Arabic**. No account, no server, no cost, and no build step
-— clone it, open `index.html` through any static server, and it works.
+— clone it, open `index.html` through any static server, and it works. It
+installs like an app on a phone or a computer and keeps working with no
+connection at all, and it can listen to a real piano through the microphone.
 
 The live site is published from `main` by `.github/workflows/pages.yml`, which
 needs no build step because the repository is the artifact.
 
 ## What's in it
+
+**Today's practice.** Fifty-six lessons, twenty-seven pieces and five drills is
+a lot to face with no idea where to start, so the home page picks three things
+for today — something to learn, something to practise, something to play —
+from where you actually are, and says why it picked each one: the next lesson
+in the course; the drill your current unit leans on if you have never tried it,
+otherwise your weakest, otherwise the one you have left longest; and a piece at
+your level you have not played, otherwise the one you play least well. About
+fifteen minutes. The plan is fixed for the day, so finishing something ticks it
+off instead of swapping in the next thing.
 
 **A course that starts at zero and does not stop at the basics.** Fifty-six
 lessons across twelve units:
@@ -57,6 +69,11 @@ chords, and you hear why two songs built on the same harmony sound nothing
 alike. Each combination comes with what the left hand is doing, what the right
 hand is doing, and why, plus a method for working out a song by ear rather than
 hunting for someone else's transcription.
+
+Then it is **your turn**: the app keeps the left hand and the beat, you play
+the chords with your right hand, and each chord on the chart is marked right,
+close (the right notes plus one extra, or one missing) or missed. Broken chords
+count, so this works through the microphone too.
 
 There is no arrangement here of any particular chart hit, and that is
 deliberate: melodies and recordings still in copyright belong to somebody.
@@ -116,16 +133,38 @@ falling notes still land on the right keys.
 
 ## Playing it
 
-Three input methods, all live at once:
+Four input methods, all live at once:
 
 | Input | How |
 | --- | --- |
 | Mouse or touch | Click or tap the keys; drag across them for a glissando |
 | Computer keyboard | `Z`–`M` and `Q`–`P` are two octaves of piano. `←` `→` shift by an octave, `Space` is the sustain pedal |
 | MIDI keyboard | Press **Connect MIDI keyboard** in the dock. Velocity and the sustain pedal both come through |
+| An acoustic piano | Press **Listen to my piano** in the dock and allow the microphone. Notes you play light up the keyboard and count everywhere a key press would |
+
+The microphone hears **one note at a time**. That covers every lesson that asks
+for a note, the sight-reading drill, the right hand of a song in *Wait for me*,
+the rhythm drill, and the workshop's *Your turn* (where broken chords count).
+It does not try to pull apart several notes struck together. Headphones help:
+the app ignores notes it has just played itself, but a speaker right next to
+the microphone can still confuse it.
 
 Web MIDI needs Chrome, Edge or Opera. Everything else works in any modern
 browser.
+
+## Installing it and using it offline
+
+The first visit stores every file the app needs, so from then on it opens and
+works with no connection — every screen, every language, sound included. Your
+progress was never online to begin with.
+
+To put it on your home screen or in your dock: on Android and in Chrome or Edge
+on a computer, press **Install on this device** on the home page (or use the
+install icon in the address bar). On an iPhone or iPad, open it in Safari, tap
+**Share**, then **Add to Home Screen** — the home page says so when it sees an
+iPhone. Installed, it opens in its own window with no browser bars, and the
+icon has shortcuts straight to the lessons, the songs, the workshop and the
+drills.
 
 ## Running it locally
 
@@ -141,8 +180,12 @@ Opening `index.html` directly from the filesystem will *not* work — the app is
 built from ES modules, which browsers refuse to load over `file://`.
 
 ```sh
-npm test           # theory, song data, course data, translations, router, storage
+npm test           # theory, song data, course data, translations, router, storage,
+                   # pitch detection, the daily plan, and the offline file list
 ```
+
+Adding a file the app loads? Run `npm run precache` to add it to the service
+worker's list, or the offline test will tell you that you forgot.
 
 The browser smoke test loads every route in every language at two viewport
 sizes and fails on any console error, untranslated key, or horizontal overflow:
@@ -173,6 +216,9 @@ opened as-is or dropped inside a host page's skeleton.
 
 ```
 index.html            the shell
+manifest.webmanifest  what makes it installable: name, icons, colours, shortcuts
+sw.js                 the service worker that keeps it working offline
+icons/                the app icon, as SVG and as PNGs (plain and maskable)
 styles/main.css       one stylesheet, dark and light, LTR and RTL
 src/
   main.js             entry point
@@ -182,16 +228,19 @@ src/
   theory.js           notes, scales, chords, intervals, keys, staff placement
   audio.js            the synthesised piano and the metronome
   input.js            Web MIDI and computer-keyboard input
+  pitch.js            pitch detection and note tracking, free of audio and DOM
+  microphone.js       the microphone as an input device
   keyboard.js         the on-screen piano
   staff.js            SVG music notation
   rhythm-staff.js     SVG rhythm notation: one line, proportional, beamed
   storage.js          progress and settings in localStorage
   ui.js               small DOM helpers
   views/              one module per screen
-  data/               the course, the song library, the drills, the grooves
+  data/               the course, the song library, the drills, the grooves, the daily plan
   locales/<lang>/     ui.js, lessons.js, songs.js — every word the reader sees
 tests/                node --test suites
 scripts/smoke.mjs     browser smoke test
+scripts/precache.mjs  regenerates the service worker's file list
 ```
 
 A few decisions worth knowing about:
@@ -237,6 +286,26 @@ player hears and taps against, so that is the unit the rhythm drill measures
 everything in — which is why an eighth note is worth one click in 6/8 and half
 a click in 4/4. Taps are timestamped from the audio clock, the same clock the
 clicks were scheduled on, rather than from `Date.now()`.
+
+**Hearing a piano is YIN plus a note tracker.** The pitch detector is the YIN
+method: it looks for the lag at which the signal best matches a shifted copy of
+itself, and takes the *first* good match rather than the best one, which is
+what stops a piano's strong overtones from making it report notes an octave
+low. A single reading is not trusted — the first milliseconds of a note are
+hammer noise — so a note only starts once the same pitch has held for a couple
+of readings. And because a piano note only ever gets quieter after it is
+struck, a jump in level on the note already sounding means the key was played
+again: that is how *play C four times* comes out as four notes, not one long
+one. The microphone is opened with echo cancellation, noise suppression and
+automatic gain all switched off; each is tuned for speech and quietly wrecks
+music. Both halves are pure functions of their input and are tested against
+signals built in code.
+
+**Offline is network-first.** The service worker always asks the network and
+falls back to its copy only when that fails, so a deploy is live on the next
+load rather than the one after, and nobody is ever served yesterday's lessons
+while online. The list of files it keeps is generated from the repository, and
+a test fails if a shipped file is missing from it.
 
 **The keyboard is one instance, shared by every screen.** It lives in the dock at
 the bottom of the window and views borrow it to highlight notes, show fingering,
