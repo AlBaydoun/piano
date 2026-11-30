@@ -793,6 +793,19 @@ table { border-collapse: collapse; }
   .rhythm__pad, .rhythm__playhead { transition: none; }
 }
 
+/* -- microphone ----------------------------------------------------------- */
+
+.dock__btn--mic { display: inline-flex; align-items: center; gap: 7px; }
+/* A level meter in the button itself: proof the microphone is hearing you. */
+.dock__meter {
+  width: 5px; height: 14px; border-radius: 2px; flex: none;
+  background: linear-gradient(to top,
+    var(--good) calc(var(--level, 0) * 100%),
+    var(--border-strong) calc(var(--level, 0) * 100%));
+}
+.dock__btn--mic:not(.is-on) .dock__meter { display: none; }
+.dock__btn.is-on { border-color: var(--good); color: var(--good); background: var(--good-soft); }
+
 /* -- song workshop --------------------------------------------------------- */
 
 .workshop__controls { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }

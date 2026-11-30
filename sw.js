@@ -57,6 +57,8 @@ const PRECACHE = [
   './src/locales/ru/songs.js',
   './src/locales/ru/ui.js',
   './src/main.js',
+  './src/microphone.js',
+  './src/pitch.js',
   './src/rhythm-staff.js',
   './src/router.js',
   './src/staff.js',

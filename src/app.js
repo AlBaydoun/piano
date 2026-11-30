@@ -10,6 +10,7 @@
 import { engine, metronome, clickTrack } from './audio.js';
 import { i18n, t, LOCALES } from './i18n.js';
 import { ComputerKeyboard, midiInput } from './input.js';
+import { MicrophoneInput } from './microphone.js';
 import { PianoKeyboard, RANGES, autoRange } from './keyboard.js';
 import { Router } from './router.js';
 import { PracticeTimer, progress, settings } from './storage.js';
@@ -45,6 +46,18 @@ class App {
     this.settings = settings;
     this.i18n = i18n;
     this.midi = midiInput;
+    this.mic = new MicrophoneInput({
+      onNote: (event) => (event.type === 'on'
+        ? this.noteOn(event.midi, { source: 'mic', latency: event.latency })
+        : this.noteOff(event.midi, { source: 'mic' })),
+      // A note the app struck through the speakers within the last moment is
+      // an echo. After that it has decayed enough that a fresh, louder strike
+      // on the piano is unmistakably the player.
+      isOwnSound: (midi) => {
+        const voice = engine.voices.get(midi);
+        return Boolean(voice && engine.ctx && engine.ctx.currentTime - voice.startedAt < 1.2);
+      },
+    });
     this.router = new Router();
     this.practiceTimer = new PracticeTimer(progress);
     /** @type {Set<Function>} note listeners for the active view */
@@ -335,7 +348,15 @@ class App {
       onclick: () => this.connectMidi(),
     }, t('dock.connectMidi'));
 
-    return h('div.dock__controls', null, rangeSelect, labelSelect, this.midiButton);
+    this.micMeter = h('span.dock__meter', { 'aria-hidden': 'true' });
+    this.micButton = h('button.dock__btn.dock__btn--mic', {
+      type: 'button',
+      'aria-pressed': String(this.mic.active),
+      class: this.mic.active ? 'is-on' : '',
+      onclick: () => this.toggleMicrophone(),
+    }, this.micMeter, h('span', null, t(this.mic.active ? 'dock.micStop' : 'dock.micStart')));
+
+    return h('div.dock__controls', null, rangeSelect, labelSelect, this.midiButton, this.micButton);
   }
 
   /** The range to show, resolving 'auto' against the current window width. */
@@ -385,19 +406,24 @@ class App {
   }
 
   /** Any note starting, from any source. */
-  noteOn(midi, { velocity = 0.8, source = 'ui' } = {}) {
+  noteOn(midi, { velocity = 0.8, source = 'ui', latency = 0 } = {}) {
     engine.resume();
-    engine.noteOn(midi, { velocity, source });
+    // A note heard through the microphone is already sounding in the room;
+    // playing it again through the speakers would only double it, and the
+    // microphone would then hear that too.
+    if (source !== 'mic') engine.noteOn(midi, { velocity, source });
     this.sounding.add(midi);
     this.keyboard?.setActive(midi, true);
     this.practiceTimer.ping();
     // Stamped from the audio clock rather than Date.now(): the rhythm drill
     // compares taps against clicks that were scheduled on that same clock.
-    this._emit({ type: 'on', midi, velocity, source, time: engine.ctx?.currentTime ?? 0 });
+    // Input that is only recognised after the fact says how long ago it began.
+    const now = engine.ctx?.currentTime ?? 0;
+    this._emit({ type: 'on', midi, velocity, source, time: Math.max(0, now - latency) });
   }
 
   noteOff(midi, { source = 'ui' } = {}) {
-    engine.noteOff(midi, { source });
+    if (source !== 'mic') engine.noteOff(midi, { source });
     this.sounding.delete(midi);
     this.keyboard?.setActive(midi, false);
     this._emit({ type: 'off', midi, source, time: engine.ctx?.currentTime ?? 0 });
@@ -443,6 +469,41 @@ class App {
     metronome.setTempo(bpm);
     settings.set('tempo', metronome.tempo);
     this.tempoNode.textContent = i18n.number(metronome.tempo);
+  }
+
+  /** Start or stop listening to an acoustic piano. */
+  async toggleMicrophone() {
+    if (this.mic.active) {
+      this.mic.stop();
+      cancelAnimationFrame(this._meterFrame);
+      this._syncMicButton();
+      this._setStatus('');
+      return;
+    }
+    await engine.resume();
+    const ok = await this.mic.start(engine.ctx);
+    if (!ok) {
+      toast(t(`dock.mic.${this.mic.error ?? 'unavailable'}`), { tone: 'warn', duration: 7000 });
+      return;
+    }
+    this._syncMicButton();
+    this._setStatus(t('dock.micListening'));
+    toast(t('dock.micToast'), { duration: 6000 });
+    const meter = () => {
+      if (!this.mic.active) return;
+      this.micMeter.style.setProperty('--level', String(this.mic.level));
+      this._meterFrame = requestAnimationFrame(meter);
+    };
+    meter();
+  }
+
+  _syncMicButton() {
+    if (!this.micButton) return;
+    const on = this.mic.active;
+    this.micButton.setAttribute('aria-pressed', String(on));
+    this.micButton.classList.toggle('is-on', on);
+    this.micButton.lastElementChild.textContent = t(on ? 'dock.micStop' : 'dock.micStart');
+    this.micMeter.style.setProperty('--level', '0');
   }
 
   async connectMidi() {
