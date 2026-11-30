@@ -35,6 +35,7 @@ const PRECACHE = [
   './src/data/drills.js',
   './src/data/grooves.js',
   './src/data/lessons.js',
+  './src/data/plan.js',
   './src/data/rhythms.js',
   './src/data/songs.js',
   './src/i18n.js',

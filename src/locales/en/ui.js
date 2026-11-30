@@ -127,6 +127,27 @@ export default {
     offlineReady: 'Open Piano is saved on this device and now works with the network off.',
   },
 
+  plan: {
+    title: 'Today\'s practice',
+    duration: 'About {minutes} minutes, in this order',
+    progress: '{done} of {total} done',
+    minutes: '{minutes} min',
+    done: 'Done',
+    allDone: 'That is today done. Come back tomorrow — the plan moves on with you.',
+    workshopTitle: 'Song workshop: your turn',
+    kinds: { learn: 'Learn', practise: 'Practise', play: 'Play' },
+    reasons: {
+      next: 'Next in the course, from “{unit}”.',
+      courseDone: 'You have finished the course. Take a progression for a spin and play the chords yourself.',
+      untried: 'Not tried yet — and the drill “{unit}” leans on most.',
+      weak: 'You are at {accuracy} here, your weakest drill — so the most to gain.',
+      keepSharp: 'The drill you have left longest. A round keeps it sharp.',
+      new: 'New to you, and at your level.',
+      polish: 'Your best so far is {accuracy}. Take it to 90%.',
+      revisit: 'The piece you played longest ago. Keep it in your fingers.',
+    },
+  },
+
   home: {
     eyebrow: 'Free, open source, no account, works offline',
     title: 'Learn the piano in your browser',

@@ -120,6 +120,27 @@ export default {
     offlineReady: 'Open Piano ist auf diesem Gerät gespeichert und funktioniert jetzt auch ohne Netz.',
   },
 
+  plan: {
+    title: 'Heutiges Üben',
+    duration: 'Etwa {minutes} Minuten, in dieser Reihenfolge',
+    progress: '{done} von {total} erledigt',
+    minutes: '{minutes} Min.',
+    done: 'Erledigt',
+    allDone: 'Das war es für heute. Kommen Sie morgen wieder — der Plan geht mit Ihnen weiter.',
+    workshopTitle: 'Songwerkstatt: Sie sind dran',
+    kinds: { learn: 'Lernen', practise: 'Üben', play: 'Spielen' },
+    reasons: {
+      next: 'Als Nächstes im Kurs, im Kapitel „{unit}“.',
+      courseDone: 'Sie haben den Kurs abgeschlossen. Nehmen Sie sich eine Akkordfolge vor und spielen Sie die Akkorde selbst.',
+      untried: 'Noch nicht ausprobiert — und genau die Übung, die „{unit}“ am meisten braucht.',
+      weak: 'Hier stehen Sie bei {accuracy}, Ihre schwächste Übung — also am meisten zu gewinnen.',
+      keepSharp: 'Die Übung, die am längsten liegen geblieben ist. Eine Runde hält sie frisch.',
+      new: 'Neu für Sie und auf Ihrem Niveau.',
+      polish: 'Ihr bestes Ergebnis bisher: {accuracy}. Bringen Sie es auf 90 %.',
+      revisit: 'Das Stück, das Sie am längsten nicht gespielt haben. Damit es in den Fingern bleibt.',
+    },
+  },
+
   home: {
     eyebrow: 'Kostenlos, quelloffen, ohne Konto, funktioniert offline',
     title: 'Klavier lernen — direkt im Browser',
